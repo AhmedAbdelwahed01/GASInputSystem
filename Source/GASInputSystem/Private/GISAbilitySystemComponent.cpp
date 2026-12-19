@@ -2,6 +2,7 @@
 
 #include "GISAbilitySystemComponent.h"
 #include "GISGameplayAbility.h"
+#include "GISGameplayTags.h"
 #include "AbilitySystemBlueprintLibrary.h"
 
 void UGISAbilitySystemComponent::AbilityInputTagPressed(const FGameplayTag& InputTag)
@@ -11,7 +12,7 @@ void UGISAbilitySystemComponent::AbilityInputTagPressed(const FGameplayTag& Inpu
     // Queue abilities for activation
     for (const FGameplayAbilitySpec& AbilitySpec : ActivatableAbilities.Items)
     {
-        if (AbilitySpec.Ability && AbilitySpec.DynamicAbilityTags.HasTagExact(InputTag))
+        if (AbilitySpec.Ability && AbilitySpec.GetDynamicSpecSourceTags().HasTagExact(InputTag))
         {
             InputPressedSpecHandles.AddUnique(AbilitySpec.Handle);
             InputHeldSpecHandles.AddUnique(AbilitySpec.Handle);
@@ -38,9 +39,7 @@ void UGISAbilitySystemComponent::AbilityInputTagPressed(const FGameplayTag& Inpu
     //   - In GA_Block: "Wait Gameplay Event" with InputTag.Ability1
     //   - Press Q while blocking → parry counter
     //==========================================================================
-    FGameplayEventData EventData;
-    EventData.EventTag = InputTag;
-    HandleGameplayEvent(InputTag, &EventData);
+    SendInputEvent(InputTag);
 }
 
 void UGISAbilitySystemComponent::AbilityInputTagReleased(const FGameplayTag& InputTag)
@@ -49,18 +48,52 @@ void UGISAbilitySystemComponent::AbilityInputTagReleased(const FGameplayTag& Inp
 
     for (const FGameplayAbilitySpec& AbilitySpec : ActivatableAbilities.Items)
     {
-        if (AbilitySpec.Ability && AbilitySpec.DynamicAbilityTags.HasTagExact(InputTag))
+        if (AbilitySpec.Ability && AbilitySpec.GetDynamicSpecSourceTags().HasTagExact(InputTag))
         {
             InputReleasedSpecHandles.AddUnique(AbilitySpec.Handle);
             InputHeldSpecHandles.Remove(AbilitySpec.Handle);
         }
     }
 
-    // Fire released event - abilities can listen for "InputTag.X" release
-    // Use in combination with checking if ability is ending
+    // Released uses its own tag ("InputTag.Released.X"), so an ability waiting
+    // for a press is not triggered when the button is let go.
+    const FGameplayTag ReleasedTag = FGISGameplayTags::GetReleasedTag(InputTag);
+    if (ReleasedTag.IsValid())
+    {
+        SendInputEvent(ReleasedTag);
+    }
+}
+
+void UGISAbilitySystemComponent::SendInputEvent(const FGameplayTag& EventTag)
+{
+    // On a client this opens a prediction window, so anything the event triggers can be predicted.
+    // With authority it does nothing.
+    FScopedPredictionWindow PredictionWindow(this);
+
+    if (!IsOwnerActorAuthoritative())
+    {
+        ServerSendInputEvent(EventTag, ScopedPredictionKey);
+    }
+
     FGameplayEventData EventData;
-    EventData.EventTag = InputTag;
-    HandleGameplayEvent(InputTag, &EventData);
+    EventData.EventTag = EventTag;
+    HandleGameplayEvent(EventTag, &EventData);
+}
+
+void UGISAbilitySystemComponent::ServerSendInputEvent_Implementation(FGameplayTag EventTag, FPredictionKey PredictionKey)
+{
+    FScopedPredictionWindow PredictionWindow(this, PredictionKey);
+
+    // Clients may only send input events, never arbitrary gameplay events
+    const FGameplayTag InputRootTag = FGameplayTag::RequestGameplayTag(TEXT("InputTag"), /*ErrorIfNotFound=*/ false);
+    if (!InputRootTag.IsValid() || !EventTag.MatchesTag(InputRootTag))
+    {
+        return;
+    }
+
+    FGameplayEventData EventData;
+    EventData.EventTag = EventTag;
+    HandleGameplayEvent(EventTag, &EventData);
 }
 
 void UGISAbilitySystemComponent::ProcessAbilityInput(float DeltaTime, bool bGamePaused)

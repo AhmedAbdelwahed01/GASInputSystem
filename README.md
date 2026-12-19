@@ -1,6 +1,6 @@
 # GAS Input System
 
-Lyra-style Enhanced Input to Gameplay Ability System plugin for UE5./Tested on UE5.7
+Lyra-style Enhanced Input to Gameplay Ability System plugin for Unreal Engine 5.5 or later.
 
 ## Files
 
@@ -41,8 +41,20 @@ Lyra-style Enhanced Input to Gameplay Ability System plugin for UE5./Tested on U
 
 ## Combo Inputs / Waiting for Other Inputs
 
-Every input press/release fires a **Gameplay Event** with the InputTag.
-Active abilities can listen for these using `Wait Gameplay Event` node.
+Every ability input fires a **Gameplay Event** that active abilities can listen for with the `Wait Gameplay Event` node:
+
+| Input | Event tag |
+|-------|-----------|
+| Pressed | `InputTag.X` |
+| Released | `InputTag.Released.X` |
+
+If you add your own input tag, also register its `InputTag.Released.X` tag. Without it, no release event is sent.
+
+### Multiplayer
+
+On a client, each event runs locally and is also sent to the server with a prediction key, so predicted abilities receive it on both sides. The server only accepts tags under `InputTag`. The Ability System Component must be replicated and owned by the player.
+
+Use these events inside abilities that are already active. To activate an ability from input, set its tag in the `GISAbilitySet` rather than adding an ability trigger for `InputTag.X`, or it may activate twice on the server.
 
 ### Example 1: Charged Shot + Ammo Switch
 ```

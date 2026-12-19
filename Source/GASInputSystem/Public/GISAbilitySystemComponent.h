@@ -4,6 +4,7 @@
 
 #include "CoreMinimal.h"
 #include "AbilitySystemComponent.h"
+#include "GameplayPrediction.h"
 #include "GISAbilitySystemComponent.generated.h"
 
 UCLASS(meta = (BlueprintSpawnableComponent))
@@ -37,6 +38,13 @@ public:
 protected:
     virtual void AbilitySpecInputPressed(FGameplayAbilitySpec& Spec) override;
     virtual void AbilitySpecInputReleased(FGameplayAbilitySpec& Spec) override;
+
+    /** Fires the event locally and, on a client, sends it to the server under the same prediction key. */
+    void SendInputEvent(const FGameplayTag& EventTag);
+
+    /** Runs the event on the server so its copy of a predicted ability also receives it. */
+    UFUNCTION(Server, Reliable)
+    void ServerSendInputEvent(FGameplayTag EventTag, FPredictionKey PredictionKey);
 
     TArray<FGameplayAbilitySpecHandle> InputPressedSpecHandles;
     TArray<FGameplayAbilitySpecHandle> InputReleasedSpecHandles;

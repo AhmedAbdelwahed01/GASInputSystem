@@ -14,6 +14,12 @@ public:
     static const FGISGameplayTags& Get() { return GameplayTags; }
     static void InitializeNativeTags();
 
+    /**
+     * Maps "InputTag.X" to "InputTag.Released.X".
+     * Returns an empty tag if the released tag has not been registered.
+     */
+    static FGameplayTag GetReleasedTag(const FGameplayTag& InputTag);
+
     // Example Input Tags - customize for your game
     FGameplayTag InputTag_Move;
     FGameplayTag InputTag_Look;
@@ -29,6 +35,7 @@ public:
 protected:
     void AddAllTags(UGameplayTagsManager& Manager);
     void AddTag(FGameplayTag& OutTag, const ANSICHAR* TagName, const ANSICHAR* TagComment);
+    void AddReleasedTag(UGameplayTagsManager& Manager, const FGameplayTag& InputTag);
 
 private:
     static FGISGameplayTags GameplayTags;
